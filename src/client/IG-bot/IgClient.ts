@@ -1,4 +1,5 @@
 import * as puppeteer from 'puppeteer';
+import * as path from 'path';
 import puppeteerExtra from "puppeteer-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import AdblockerPlugin from "puppeteer-extra-plugin-adblocker";
@@ -18,12 +19,14 @@ import { getShouldExitInteractions } from '../../api/agent';
 
 // Add stealth plugin to puppeteer
 puppeteerExtra.use(StealthPlugin());
+/*
 puppeteerExtra.use(
   AdblockerPlugin({
     // Optionally enable Cooperative Mode for several request interceptors
     interceptResolutionPriority: puppeteer.DEFAULT_INTERCEPT_RESOLUTION_PRIORITY,
   })
 );
+*/
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,8 +55,18 @@ export class IgClient {
         const left = Math.floor((screenWidth - width) / 2);
         const top = Math.floor((screenHeight - height) / 2);
         this.browser = await puppeteerExtra.launch({
-            headless: false,
+            executablePath: process.env.CHROME_PATH || '/data/data/com.termux/files/usr/bin/chromium-browser',
+            headless: process.env.HEADLESS === 'true',
+            protocolTimeout: 600000, // 10 minutes
             args: [
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
+                '--disable-dev-shm-usage',
+                '--disable-gpu',
+                '--disable-software-rasterizer',
+                '--single-process',
+                '--disable-web-security',
+                '--disable-features=IsolateOrigins,site-per-process',
                 `--window-size=${width},${height}`,
                 `--window-position=${left},${top}`
             ],
@@ -142,6 +155,7 @@ export class IgClient {
                 console.log("Notification dialog found. Searching for 'Not Now' button.");
                 const notNowButtonSelectors = ["button", `div[role="button"]`];
                 let notNowButton: puppeteer.ElementHandle<Element> | null = null;
+                const notNowMarkers = ["not now", "не сейчас", "later", "позже"];
 
                 for (const selector of notNowButtonSelectors) {
                     // Search within the dialog context
@@ -149,7 +163,7 @@ export class IgClient {
                     for (const element of elements) {
                         try {
                             const text = await element.evaluate((el) => el.textContent);
-                            if (text && text.trim().toLowerCase() === "not now") {
+                            if (text && notNowMarkers.includes(text.trim().toLowerCase())) {
                                 notNowButton = element;
                                 console.log(`Found 'Not Now' button with selector: ${selector}`);
                                 break;
@@ -268,11 +282,12 @@ export class IgClient {
 
             const messageButtonSelectors = ['div[role="button"]', "button", 'a[href*="/direct/t/"]', 'div[role="button"] span', 'div[role="button"] div'];
             let messageButton: puppeteer.ElementHandle<Element> | null = null;
+            const messageMarkers = ["Message", "Сообщение", "Nachricht", "Mensaje", "Invia un messaggio"];
             for (const selector of messageButtonSelectors) {
                 const elements = await this.page.$$(selector);
                 for (const element of elements) {
                     const text = await element.evaluate((el: Element) => el.textContent);
-                    if (text && text.trim() === "Message") {
+                    if (text && messageMarkers.includes(text.trim())) {
                         messageButton = element;
                         break;
                     }
@@ -308,11 +323,12 @@ export class IgClient {
 
             const sendButtonSelectors = ['div[role="button"]', "button"];
             let sendButton: puppeteer.ElementHandle<Element> | null = null;
+            const sendMarkers = ["Send", "Отправить", "Senden", "Enviar", "Invia"];
             for (const selector of sendButtonSelectors) {
                 const elements = await this.page.$$(selector);
                 for (const element of elements) {
                     const text = await element.evaluate((el: Element) => el.textContent);
-                    if (text && text.trim() === "Send") {
+                    if (text && sendMarkers.includes(text.trim())) {
                         sendButton = element;
                         break;
                     }
@@ -474,7 +490,14 @@ export class IgClient {
                     continue;
                 }
 
-                const likeIconSelector = `${postSelector} svg[aria-label="Like"], ${postSelector} svg[aria-label="Unlike"]`;
+                const likeIconSelector = [
+                    `${postSelector} svg[aria-label="Like"]`,
+                    `${postSelector} svg[aria-label="Unlike"]`,
+                    `${postSelector} svg[aria-label="Нравится"]`,
+                    `${postSelector} svg[aria-label="Не нравится"]`,
+                    `${postSelector} svg[aria-label*="Нравится"]`,
+                    `${postSelector} svg[aria-label*="нравится"]`
+                ].join(', ');
                 const likeIcon = await page.$(likeIconSelector);
                 let ariaLabel: string | null = null;
                 if (likeIcon) {
@@ -485,7 +508,18 @@ export class IgClient {
                         return button ? button.getAttribute("aria-label") : null;
                     });
                 }
-                if (ariaLabel === "Like" && likeIcon) {
+                const isLike = (label: string | null) => {
+                    if (!label) return false;
+                    const l = label.toLowerCase();
+                    return l === "like" || l === "нравится";
+                };
+                const isUnlike = (label: string | null) => {
+                    if (!label) return false;
+                    const l = label.toLowerCase();
+                    return l === "unlike" || l.includes("не нравится") || l.includes("отменить");
+                };
+
+                if (isLike(ariaLabel) && likeIcon) {
                     console.log(`Liking post ${postIndex}...`);
                     await likeIcon.click();
                     await page.keyboard.press("Enter");
@@ -494,10 +528,10 @@ export class IgClient {
                         await incrementIgDailyCount(1);
                     }
                     summary.likes++;
-                } else if (ariaLabel === "Unlike") {
+                } else if (isUnlike(ariaLabel)) {
                     console.log(`Post ${postIndex} is already liked.`);
                 } else {
-                    console.log(`Like button not found for post ${postIndex}.`);
+                    console.log(`Like button not found or unrecognized for post ${postIndex} (label: ${ariaLabel}).`);
                 }
 
                 const username = await this.getPostUsernameByIndex(postIndex);
@@ -517,11 +551,19 @@ export class IgClient {
                     console.log(`No caption found for post ${postIndex}.`);
                 }
                 // Check if there is a '...more' link to expand the caption
-                const moreLinkSelector = `${postSelector} div.x9f619 span._ap3a span div span.x1lliihq`;
-                const moreLink = await page.$(moreLinkSelector);
-                if (moreLink && captionElement) {
+                const moreLink = await page.evaluateHandle((sel) => {
+                    const article = document.querySelector(sel);
+                    if (!article) return null;
+                    const spans = Array.from(article.querySelectorAll('span'));
+                    return spans.find(s => {
+                        const t = s.textContent?.toLowerCase().trim();
+                        return t === "more" || t === "...more" || t === "ещё" || t === "...ещё";
+                    }) || null;
+                }, postSelector);
+                const moreLinkElement = moreLink && moreLink.asElement ? moreLink.asElement() : null;
+                if (moreLinkElement && captionElement) {
                     console.log(`Expanding caption for post ${postIndex}...`);
-                    await moreLink.click();
+                    await (moreLinkElement as puppeteer.ElementHandle<Element>).click();
                     const expandedCaption = await captionElement.evaluate((el) => (el as HTMLElement).innerText);
                     console.log(
                         `Expanded Caption for post ${postIndex}: ${expandedCaption}`
@@ -529,51 +571,171 @@ export class IgClient {
                     caption = expandedCaption;
                 }
                 // Comment on the post
-                const commentBoxSelector = `${postSelector} textarea[aria-label*="comment"], ${postSelector} textarea[placeholder*="comment"], ${postSelector} textarea`;
-                const commentBox = await page.$(commentBoxSelector);
-                if (commentBox) {
-                    console.log(`Commenting on post ${postIndex}...`);
-                    const prompt = `human-like Instagram comment based on to the following post: "${caption}". make sure the reply\n            Matchs the tone of the caption (casual, funny, serious, or sarcastic).\n            Sound organic—avoid robotic phrasing, overly perfect grammar, or anything that feels AI-generated.\n            Use relatable language, including light slang, emojis (if appropriate), and subtle imperfections like minor typos or abbreviations (e.g., 'lol' or 'omg').\n            If the caption is humorous or sarcastic, play along without overexplaining the joke.\n            If the post is serious (e.g., personal struggles, activism), respond with empathy and depth.\n            Avoid generic praise ('Great post!'); instead, react specifically to the content (e.g., 'The way you called out pineapple pizza haters 😂👏').\n            *Keep it concise (1-2 sentences max) and compliant with Instagram's guidelines (no spam, harassment, etc.).*`;
-                    const schema = getInstagramCommentSchema();
-                    const result = await runAgent(schema, prompt);
-                    const comment = (result[0]?.comment ?? "") as string;
-                    const filterCfg = getCommentFilterConfig();
-                    if (shouldSkipComment(comment, filterCfg)) {
-                        console.log(`Comment blocked by filters for post ${postIndex}.`);
-                    } else {
-                    await commentBox.click();
-                    await commentBox.type(comment);
-                    // New selector approach for the post button
-                    const postButton = await page.evaluateHandle((sel) => {
+                const commentsEnabled = process.env.IG_COMMENTS_ENABLED === 'true';
+                if (commentsEnabled) {
+                    // First, ensure the article is well into view
+                    await page.evaluate((sel) => {
+                        const el = document.querySelector(sel);
+                        if (el) {
+                            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                        }
+                    }, postSelector);
+                    await delay(3000);
+
+                    // ALWAYS try clicking the "Comment" icon first to reveal the box
+                    const commentIcon = await page.evaluateHandle((sel) => {
                         const article = document.querySelector(sel);
                         if (!article) return null;
-                        const buttons = Array.from(
-                            article.querySelectorAll('div[role="button"], button')
-                        );
-                        return buttons.find(
-                            (button) =>
-                                (button.textContent || "").trim() === "Post" &&
-                                !button.hasAttribute("disabled")
-                        ) || null;
+                        const svgs = Array.from(article.querySelectorAll('svg'));
+                        // Look for the comment bubble icon
+                        const commentSvg = svgs.find(svg => {
+                            const label = (svg.getAttribute('aria-label') || "").toLowerCase();
+                            return label.includes("comment") || label.includes("коментар") || label.includes("комментар");
+                        });
+                        return commentSvg ? commentSvg.closest('button') || commentSvg.parentElement : null;
                     }, postSelector);
-                    // Only click if postButton is an ElementHandle and not null
-                    const postButtonElement = postButton && postButton.asElement ? postButton.asElement() : null;
-                    if (postButtonElement) {
-                        console.log(`Posting comment on post ${postIndex}...`);
-                        await (postButtonElement as puppeteer.ElementHandle<Element>).click();
-                        console.log(`Comment posted on post ${postIndex}.`);
-                        if (dailyLimit > 0) {
-                            await incrementIgDailyCount(1);
-                        }
-                        summary.comments++;
-                        // Wait for comment to be posted and UI to update
-                        await delay(2000);
-                    } else {
-                        console.log("Post button not found.");
+                    
+                    const commentIconBtn = commentIcon && commentIcon.asElement ? commentIcon.asElement() : null;
+                    if (commentIconBtn) {
+                        console.log(`Clicking comment icon for post ${postIndex} to reveal box...`);
+                        await (commentIconBtn as puppeteer.ElementHandle<Element>).click();
+                        await delay(3500); // Give it more time to open/transition
                     }
+
+                    // Now search for the comment box
+                    let commentBox = await page.evaluateHandle((sel) => {
+                        // Search globally if it's a modal, or within article if it's inline
+                        const selectors = [
+                            'form textarea[aria-label*="comment"]',
+                            'form textarea[aria-label*="коментар"]',
+                            'form textarea[aria-label*="комментар"]',
+                            'form [contenteditable="true"]',
+                            '[role="dialog"] [contenteditable="true"]',
+                            '[role="dialog"] textarea',
+                            'textarea[aria-label*="comment"]',
+                            'div[role="textbox"]',
+                            'textarea'
+                        ];
+
+                        for (const s of selectors) {
+                            const el = document.querySelector(s);
+                            if (el && el.getBoundingClientRect().height > 0) return el;
+                        }
+
+                        // Try within article if not found globally
+                        const article = document.querySelector(sel);
+                        if (article) {
+                            for (const s of selectors) {
+                                const el = article.querySelector(s);
+                                if (el && el.getBoundingClientRect().height > 0) return el;
+                            }
+                        }
+
+                        return null;
+                    }, postSelector);
+
+                    let commentBoxElement = commentBox && commentBox.asElement ? commentBox.asElement() : null;
+
+                    if (commentBoxElement) {
+                        console.log(`Commenting on post ${postIndex}...`);
+                        try {
+                            // Ensure it's focused
+                            await (commentBoxElement as puppeteer.ElementHandle<Element>).focus();
+                            await delay(1000);
+                            await (commentBoxElement as puppeteer.ElementHandle<Element>).click();
+                            await delay(1000);
+
+                            const prompt = `human-like Instagram comment based on to the following post: "${caption}". make sure the reply\n            Matchs the tone of the caption (casual, funny, serious, or sarcastic).\n            Sound organic—avoid robotic phrasing, overly perfect grammar, or anything that feels AI-generated.\n            Use relatable language, including light slang, emojis (if appropriate), and subtle imperfections like minor typos or abbreviations (e.g., 'lol' or 'omg').\n            If the caption is humorous or sarcastic, play along without overexplaining the joke.\n            If the post is serious (e.g., personal struggles, activism), respond with empathy and depth.\n            Avoid generic praise ('Great post!'); instead, react specifically to the content (e.g., 'The way you called out pineapple pizza haters 😂👏').\n            *Keep it concise (1-2 sentences max) and compliant with Instagram's guidelines (no spam, harassment, etc.).*`;
+                            const schema = getInstagramCommentSchema();
+                            const result = await runAgent(schema, prompt);
+                            const comment = (result[0]?.comment ?? "") as string;
+                            const filterCfg = getCommentFilterConfig();
+
+                            if (shouldSkipComment(comment, filterCfg)) {
+                                console.log(`Comment blocked by filters for post ${postIndex}.`);
+                            } else {
+                                // RE-FETCH the comment box in case it detached
+                                const recheck = await page.evaluateHandle((sel) => {
+                                    const selectors = [
+                                        'form textarea[aria-label*="comment"]',
+                                        'form textarea[aria-label*="коментар"]',
+                                        'form textarea[aria-label*="комментар"]',
+                                        'form [contenteditable="true"]',
+                                        '[role="dialog"] [contenteditable="true"]',
+                                        '[role="dialog"] textarea',
+                                        'textarea[aria-label*="comment"]',
+                                        'div[role="textbox"]',
+                                        'textarea'
+                                    ];
+                                    for (const s of selectors) {
+                                        const el = document.querySelector(s);
+                                        if (el && el.getBoundingClientRect().height > 0) return el;
+                                    }
+                                    return null;
+                                }, postSelector);
+                                
+                                const finalBox = recheck && recheck.asElement ? recheck.asElement() : commentBoxElement;
+                                
+                                if (finalBox) {
+                                    await (finalBox as puppeteer.ElementHandle<Element>).click();
+                                    await delay(1000);
+                                    await (finalBox as puppeteer.ElementHandle<Element>).type(comment, { delay: 100 });
+                                    await delay(2000);
+                                    
+                                    // New selector approach for the post button
+                                    const postButton = await page.evaluateHandle((sel) => {
+                                        const article = document.querySelector(sel);
+                                        const buttons = Array.from(document.querySelectorAll('div[role="button"], button'));
+                                        const postMarkers = ["Post", "Опубликовать", "Опублікувати", "Publish", "Posten", "Publicar"];
+                                        return buttons.find(
+                                            (button) =>
+                                                postMarkers.includes((button.textContent || "").trim()) &&
+                                                !button.hasAttribute("disabled")
+                                        ) || null;
+                                    }, postSelector);
+                                    
+                                    const postButtonElement = postButton && postButton.asElement ? postButton.asElement() : null;
+                                    if (postButtonElement) {
+                                        console.log(`Posting comment on post ${postIndex}...`);
+                                        await (postButtonElement as puppeteer.ElementHandle<Element>).click();
+                                        console.log(`Comment posted on post ${postIndex}.`);
+                                        if (dailyLimit > 0) {
+                                            await incrementIgDailyCount(1);
+                                        }
+                                        summary.comments++;
+                                        await delay(2000);
+                                    } else {
+                                        console.log("Post button not found.");
+                                    }
+                                } else {
+                                    console.log("Comment box lost after generation.");
+                                }
+                            }
+                        } catch (commentErr) {
+                            console.error(`Error during commenting on post ${postIndex}:`, commentErr);
+                        }
+                    } else {
+                        console.log("Comment box not found.");
+                        // DEBUG: Capture screenshot and HTML of the article
+                        try {
+                            const debugDir = path.join(process.cwd(), "debug_ig");
+                            if (!require("fs").existsSync(debugDir)) {
+                                require("fs").mkdirSync(debugDir);
+                            }
+                            const timestamp = Date.now();
+                            await page.screenshot({ path: `debug_ig/post_${postIndex}_${timestamp}.png` });
+                            const html = await page.evaluate((sel) => {
+                                const el = document.querySelector(sel);
+                                return el ? el.outerHTML : "Article not found";
+                            }, postSelector);
+                            require("fs").writeFileSync(`debug_ig/post_${postIndex}_${timestamp}.html`, html);
+                            console.log(`Debug info saved to debug_ig/post_${postIndex}_${timestamp}.*`);
+                        } catch (debugError) {
+                            console.error("Failed to save debug info:", debugError);
+                        }
                     }
                 } else {
-                    console.log("Comment box not found.");
+                    console.log(`Comments disabled. Skipping commenting on post ${postIndex}.`);
                 }
                 summary.postsVisited++;
                 if (dailyLimit > 0) {
@@ -593,10 +755,16 @@ export class IgClient {
                 await delay(waitTime);
                 // Extra wait to ensure all actions are complete before scrolling
                 await delay(1000);
-                // Scroll to the next post
-                await page.evaluate(() => {
-                    window.scrollBy(0, window.innerHeight);
-                });
+                // Scroll to the next post more effectively
+                await page.evaluate((sel) => {
+                    const el = document.querySelector(sel);
+                    if (el) {
+                        const rect = el.getBoundingClientRect();
+                        window.scrollBy(0, rect.bottom);
+                    } else {
+                        window.scrollBy(0, window.innerHeight);
+                    }
+                }, postSelector);
                 postIndex++;
             } catch (error) {
                 console.error(`Error interacting with post ${postIndex}:`, error);

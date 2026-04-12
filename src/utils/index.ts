@@ -27,8 +27,10 @@ export async function Instagram_cookiesExist(): Promise<boolean> {
 
     const currentTimestamp = Math.floor(Date.now() / 1000);
 
-    if (primaryCookie && primaryCookie.expires > currentTimestamp) return true;
-    if (fallbackCookie && fallbackCookie.expires > currentTimestamp) return true;
+    const getExpires = (cookie: any) => cookie.expires || cookie.expirationDate;
+
+    if (primaryCookie && getExpires(primaryCookie) > currentTimestamp) return true;
+    if (fallbackCookie && getExpires(fallbackCookie) > currentTimestamp) return true;
 
     return false;
   } catch (error) {

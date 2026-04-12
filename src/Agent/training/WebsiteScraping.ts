@@ -17,6 +17,7 @@ async function scrapeAndCleanContent(url: string): Promise<string | null> {
   try {
     // Launch a Puppeteer browser instance with additional options
     const browser = await puppeteer.launch({
+      executablePath: process.env.CHROME_PATH || '/data/data/com.termux/files/usr/bin/chromium-browser',
       headless: true,
       args: ["--no-sandbox", "--disable-setuid-sandbox"],
     });
@@ -48,6 +49,7 @@ async function scrapeAndCleanContent(url: string): Promise<string | null> {
 async function getAllLinks(url: string): Promise<string[]> {
   try {
     const browser = await puppeteer.launch({
+      executablePath: process.env.CHROME_PATH || '/data/data/com.termux/files/usr/bin/chromium-browser',
       headless: true,
       args: ["--no-sandbox", "--disable-setuid-sandbox"],
     });

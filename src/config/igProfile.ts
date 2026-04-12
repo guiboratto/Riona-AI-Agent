@@ -40,10 +40,15 @@ export const getIgProfile = (): IgProfile => {
   const raw = (process.env.IG_RUN_PROFILE || 'standard').toLowerCase();
   const base = (PROFILES as any)[raw] || PROFILES.standard;
 
+  // Calculate random daily limit for "human" touch
+  // Safe base is standard (120), so safe+15% is ~138
+  // We'll pick a random number between 80 and 150
+  const randomSafeLimit = Math.floor(Math.random() * (150 - 80 + 1)) + 80;
+
   return {
     ...base,
     intervalMs: getNumberEnv('IG_AGENT_INTERVAL_MS', base.intervalMs),
-    dailyMaxActions: getNumberEnv('IG_DAILY_MAX_ACTIONS', base.dailyMaxActions),
+    dailyMaxActions: getNumberEnv('IG_DAILY_MAX_ACTIONS', randomSafeLimit),
     maxPostsPerRun: getNumberEnv('IG_MAX_POSTS_PER_RUN', base.maxPostsPerRun),
     minDelayMs: getNumberEnv('IG_ACTION_DELAY_MIN_MS', base.minDelayMs),
     maxDelayMs: getNumberEnv('IG_ACTION_DELAY_MAX_MS', base.maxDelayMs),

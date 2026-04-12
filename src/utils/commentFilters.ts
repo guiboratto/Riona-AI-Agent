@@ -63,6 +63,12 @@ const sentimentScore = (text: string) => {
 export const shouldSkipComment = (comment: string, cfg: CommentFilterConfig): boolean => {
   if (!comment) return true;
 
+  // Language filtering: Skip Russian
+  const russianPattern = /[ыэъёЫЭЪЁ]/;
+  if (russianPattern.test(comment)) {
+    return true; // Skip Russian comments
+  }
+
   if (cfg.allow && cfg.allow.length > 0 && !hasAny(comment, cfg.allow)) return true;
   if (cfg.deny && cfg.deny.length > 0 && hasAny(comment, cfg.deny)) return true;
 

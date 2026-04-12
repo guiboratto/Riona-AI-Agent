@@ -19,8 +19,11 @@ class PilotService {
         logger.info('Launching riona Pilot...');
 
         this.browser = await chromium.launch({
+            executablePath: process.env.CHROME_PATH || '/data/data/com.termux/files/usr/bin/chromium-browser',
             headless: options.headless,
             args: [
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
                 '--start-maximized',
                 '--disable-blink-features=AutomationControlled'
             ]
