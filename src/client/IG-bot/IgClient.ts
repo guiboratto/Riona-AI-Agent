@@ -20,7 +20,7 @@ import { setLastRunSummary } from "../../utils/igRunSummary";
 import { getCommentFilterConfig, shouldSkipComment } from "../../utils/commentFilters";
 import { runAgent } from "../../Agent";
 import { getInstagramCommentSchema } from "../../Agent/schema";
-import { VOICE_SYSTEM_PROMPT } from "../../config/adrian-style";
+import { buildVoiceSystemPrompt } from "../../config/adrian-style";
 import readline from "readline";
 import fs from "fs/promises";
 import { getShouldExitInteractions } from '../../api/agent';
@@ -521,14 +521,14 @@ export class IgClient {
                 const commentBox = await page.$(commentBoxSelector);
                 if (commentBox) {
                     console.log(`Commenting on post ${postIndex}...`);
-                    const prompt = `${VOICE_SYSTEM_PROMPT}
+                    const prompt = `${buildVoiceSystemPrompt()}
 
 POST: "${caption}"
 
 Generate ONE comment following the voice rules above. Output only the comment text.`;
                     const schema = getInstagramCommentSchema();
                     const result = await runAgent(schema, prompt);
-                    const comment = result?.comment || "Цікаво! На Русанівці схоже. Можете приїхати подивитися 🏠";
+                    const comment = result?.comment || "Йой. Венеція — файне місце, жила там рік тому. Дві кладові, балкон засклений, ліфт автономний. Якщо шукаєш — пиши в WhatsApp, підкажу. Но та.";
                     const filterCfg = getCommentFilterConfig();
                     if (shouldSkipComment(comment, filterCfg)) {
                         console.log(`Comment blocked by filters for post ${postIndex}.`);
