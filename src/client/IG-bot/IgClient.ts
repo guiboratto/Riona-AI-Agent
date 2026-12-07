@@ -20,6 +20,7 @@ import { setLastRunSummary } from "../../utils/igRunSummary";
 import { getCommentFilterConfig, shouldSkipComment } from "../../utils/commentFilters";
 import { runAgent } from "../../Agent";
 import { getInstagramCommentSchema } from "../../Agent/schema";
+import { VOICE_SYSTEM_PROMPT } from "../../config/adrian-style";
 import readline from "readline";
 import fs from "fs/promises";
 import { getShouldExitInteractions } from '../../api/agent';
@@ -455,6 +456,7 @@ export class IgClient {
             finishedAt: '',
             durationMs: 0,
             postsVisited: 0,
+            likes: 0,
             comments: 0,
             skippedSponsored: 0,
             errors: 0,
@@ -519,16 +521,11 @@ export class IgClient {
                 const commentBox = await page.$(commentBoxSelector);
                 if (commentBox) {
                     console.log(`Commenting on post ${postIndex}...`);
-                    const prompt = `human-like Instagram comment in Ukrainian based on the following post: "${caption}". Make sure the reply:
-            - Matches the tone of the caption (casual, informative, friendly)
-            - Sounds organic — avoid robotic phrasing, overly perfect grammar
-            - Use natural Ukrainian language, light slang ok, minimal emojis (max 1, contextual: 🏠🔑📍☕🚌🌳)
-            - If caption is about rental/housing/apartments, respond with helpful local insight about Rusanivka/Kyiv
-            - If caption is serious, respond with empathy and depth
-            - Avoid generic praise ('Круто!', 'Супер!', 'Great post!'); instead, react specifically
-            - Keep it concise (1-2 sentences max) and compliant with Instagram guidelines
-            - Soft CTA only: "Можете приїхати подивитися", "Деталі у профілі", "Радий допомогти"
-            - No links, phones, emails — profile only`;
+                    const prompt = `${VOICE_SYSTEM_PROMPT}
+
+POST: "${caption}"
+
+Generate ONE comment following the voice rules above. Output only the comment text.`;
                     const schema = getInstagramCommentSchema();
                     const result = await runAgent(schema, prompt);
                     const comment = result?.comment || "Цікаво! На Русанівці схоже. Можете приїхати подивитися 🏠";
