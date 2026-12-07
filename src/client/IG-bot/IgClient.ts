@@ -528,7 +528,7 @@ POST: "${caption}"
 Generate ONE comment following the voice rules above. Output only the comment text.`;
                     const schema = getInstagramCommentSchema();
                     const result = await runAgent(schema, prompt);
-                    const comment = result?.comment || "Йой. Венеція — файне місце, жила там рік тому. Дві кладові, балкон засклений, ліфт автономний. Якщо шукаєш — пиши в WhatsApp, підкажу. Но та.";
+                    const comment = result?.comment || "Йой. Зайшло, чесно. Но та.";
                     const filterCfg = getCommentFilterConfig();
                     if (shouldSkipComment(comment, filterCfg)) {
                         console.log(`Comment blocked by filters for post ${postIndex}.`);
