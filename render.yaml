@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: riona-ai-agent
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --legacy-peer-deps && npm run build
+    startCommand: node build/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: IGusername
+        sync: false
+      - key: IGpassword
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_REQUIRED
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: IG_AGENT_ENABLED
+        value: "false"
+      - key: IG_RUN_PROFILE
+        value: "safe"
+      - key: IG_DAILY_MAX_ACTIONS
+        value: "0"
+      - key: LOGGER
+        value: "winston"
+      - key: NODE_ENV
+        value: "production"
+      - key: PORT
+        value: "10000"

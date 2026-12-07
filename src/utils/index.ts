@@ -306,3 +306,12 @@ export const saveScrapedData = async (link: string, content: string): Promise<vo
     }
   }
 };
+
+// Re-export cookie DB functions
+export {
+  saveCookiesToDB,
+  loadCookiesFromDB,
+  cookiesExistInDB,
+  deleteCookiesFromDB,
+  getCookieStatus,
+} from './cookieDb';

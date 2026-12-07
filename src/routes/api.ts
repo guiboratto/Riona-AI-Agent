@@ -179,6 +179,60 @@ router.delete('/clear-cookies', async (req, res) => {
   }
 });
 
+// Import cookies from JSON (bypasses 2FA)
+router.post('/import-cookies', async (req: Request, res: Response) => {
+  try {
+    const { account, cookies } = req.body;
+    const accountKey = account || 'default';
+    
+    if (!cookies || !Array.isArray(cookies)) {
+      return res.status(400).json({ error: 'cookies array is required' });
+    }
+    
+    const { saveCookiesToDB, getCookieStatus } = await import('../utils/cookieDb');
+    await saveCookiesToDB(accountKey, cookies);
+    
+    const status = await getCookieStatus(accountKey);
+    
+    await logAction({
+      platform: 'instagram',
+      action: 'import-cookies',
+      status: 'success',
+      account: accountKey,
+      details: { cookieCount: cookies.length },
+    });
+    
+    return res.json({ 
+      success: true, 
+      message: `Imported ${cookies.length} cookies for account: ${accountKey}`,
+      status 
+    });
+  } catch (error) {
+    logger.error('Cookie import error:', error);
+    await logAction({
+      platform: 'instagram',
+      action: 'import-cookies',
+      status: 'error',
+      account: req.body?.account || 'default',
+      error: getErrorMessage(error),
+    });
+    return res.status(500).json({ error: 'Failed to import cookies' });
+  }
+});
+
+// Get cookie status
+router.get('/cookie-status', async (req: Request, res: Response) => {
+  try {
+    const account = req.query.account as string || 'default';
+    const { getCookieStatus } = await import('../utils/cookieDb');
+    const status = await getCookieStatus(account);
+    return res.json({ account, ...status });
+  } catch (error) {
+    logger.error('Cookie status error:', error);
+    return res.status(500).json({ error: 'Failed to get cookie status' });
+  }
+});
+
 // All routes below require authentication
 router.use(requireAuth);
 
