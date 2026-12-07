@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "scripts": {
     "start": "node build/index.js",
-    "postinstall": "npx puppeteer browsers install chrome",
+    "postinstall": "PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer npx puppeteer browsers install chrome",
     "build": "npx tsc && npm run postbuild",
     "postbuild": "copyfiles -u 3 src/Agent/characters/*.json build/Agent/characters",
     "train:link": "tsc && node build/Agent/training/WebsiteScraping.js",
