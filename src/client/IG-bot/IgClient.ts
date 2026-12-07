@@ -446,7 +446,7 @@ export class IgClient {
         const dailyLimit = profile.dailyMaxActions;
         const dailyState = await getIgDailyState();
         if (dailyLimit > 0 && dailyState.count >= dailyLimit) {
-            logger.warn(`Daily action limit reached (${dailyState.count}/${dailyLimit}).`);
+            logger.warn(`Daily comment limit reached (${dailyState.count}/${dailyLimit}).`);
             return;
         }
         const startedAt = new Date();
@@ -455,7 +455,6 @@ export class IgClient {
             finishedAt: '',
             durationMs: 0,
             postsVisited: 0,
-            likes: 0,
             comments: 0,
             skippedSponsored: 0,
             errors: 0,
@@ -478,7 +477,7 @@ export class IgClient {
                 const sponsoredCheck = await this.isSponsoredInArticle(postIndex);
                 if (sponsoredCheck.sponsored) {
                     const reason = sponsoredCheck.reason ? ` (${sponsoredCheck.reason})` : "";
-                    console.log(`Post ${postIndex} appears sponsored. Skipping interactions.${reason}`);
+                    console.log(`Post ${postIndex} appears sponsored. Skipping.${reason}`);
                     summary.skippedSponsored++;
                     await delay(1000);
                     await page.evaluate(() => {
@@ -488,32 +487,7 @@ export class IgClient {
                     continue;
                 }
 
-                const likeIconSelector = `${postSelector} svg[aria-label="Like"], ${postSelector} svg[aria-label="Unlike"]`;
-                const likeIcon = await page.$(likeIconSelector);
-                let ariaLabel: string | null = null;
-                if (likeIcon) {
-                    ariaLabel = await likeIcon.evaluate((el: Element) => {
-                        const self = el.getAttribute("aria-label");
-                        if (self) return self;
-                        const button = el.closest("button");
-                        return button ? button.getAttribute("aria-label") : null;
-                    });
-                }
-                if (ariaLabel === "Like" && likeIcon) {
-                    console.log(`Liking post ${postIndex}...`);
-                    await likeIcon.click();
-                    await page.keyboard.press("Enter");
-                    console.log(`Post ${postIndex} liked.`);
-                    if (dailyLimit > 0) {
-                        await incrementIgDailyCount(1);
-                    }
-                    summary.likes++;
-                } else if (ariaLabel === "Unlike") {
-                    console.log(`Post ${postIndex} is already liked.`);
-                } else {
-                    console.log(`Like button not found for post ${postIndex}.`);
-                }
-
+                // Skip likes entirely - only comments
                 const username = await this.getPostUsernameByIndex(postIndex);
                 if (username) {
                     console.log(`Post ${postIndex} by @${username}`);
@@ -545,17 +519,19 @@ export class IgClient {
                 const commentBox = await page.$(commentBoxSelector);
                 if (commentBox) {
                     console.log(`Commenting on post ${postIndex}...`);
-                    const prompt = `human-like Instagram comment based on to the following post: "${caption}". make sure the reply
-            Matchs the tone of the caption (casual, funny, serious, or sarcastic).
-            Sound organic—avoid robotic phrasing, overly perfect grammar, or anything that feels AI-generated.
-            Use relatable language, including light slang, emojis (if appropriate), and subtle imperfections like minor typos or abbreviations (e.g., 'lol' or 'omg').
-            If the caption is humorous or sarcastic, play along without overexplaining the joke.
-            If the post is serious (e.g., personal struggles, activism), respond with empathy and depth.
-            Avoid generic praise ('Great post!'); instead, react specifically to the content (e.g., 'The way you called out pineapple pizza haters 😂👏').
-            *Keep it concise (1-2 sentences max) and compliant with Instagram's guidelines (no spam, harassment, etc.).*`;
+                    const prompt = `human-like Instagram comment in Ukrainian based on the following post: "${caption}". Make sure the reply:
+            - Matches the tone of the caption (casual, informative, friendly)
+            - Sounds organic — avoid robotic phrasing, overly perfect grammar
+            - Use natural Ukrainian language, light slang ok, minimal emojis (max 1, contextual: 🏠🔑📍☕🚌🌳)
+            - If caption is about rental/housing/apartments, respond with helpful local insight about Rusanivka/Kyiv
+            - If caption is serious, respond with empathy and depth
+            - Avoid generic praise ('Круто!', 'Супер!', 'Great post!'); instead, react specifically
+            - Keep it concise (1-2 sentences max) and compliant with Instagram guidelines
+            - Soft CTA only: "Можете приїхати подивитися", "Деталі у профілі", "Радий допомогти"
+            - No links, phones, emails — profile only`;
                     const schema = getInstagramCommentSchema();
                     const result = await runAgent(schema, prompt);
-                    const comment = result?.comment || "Nice post! 👍";
+                    const comment = result?.comment || "Цікаво! На Русанівці схоже. Можете приїхати подивитися 🏠";
                     const filterCfg = getCommentFilterConfig();
                     if (shouldSkipComment(comment, filterCfg)) {
                         console.log(`Comment blocked by filters for post ${postIndex}.`);
@@ -595,7 +571,7 @@ export class IgClient {
                 if (dailyLimit > 0) {
                     const updated = await getIgDailyState();
                     if (updated.count >= dailyLimit) {
-                        logger.warn(`Daily action limit reached (${updated.count}/${dailyLimit}). Stopping.`);
+                        logger.warn(`Daily comment limit reached (${updated.count}/${dailyLimit}). Stopping.`);
                         break;
                     }
                 }
