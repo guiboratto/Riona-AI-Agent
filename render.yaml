@@ -19,7 +19,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: IG_AGENT_ENABLED
-        value: "false"
+        value: "true"
       - key: IG_RUN_PROFILE
         value: "safe"
       - key: IG_DAILY_MAX_ACTIONS
