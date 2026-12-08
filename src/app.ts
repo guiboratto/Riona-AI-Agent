@@ -48,9 +48,6 @@ app.use(session({
   cookie: { maxAge: 2 * 60 * 60 * 1000, sameSite: 'lax' },
 }));
 
-// Serve static files from the 'public' directory
-app.use(express.static('frontend/dist'));
-
 // API Routes
 app.use('/api', apiRoutes);
 
@@ -357,9 +354,6 @@ app.get('/dashboard', (_req, res) => {
 </html>`);
 });
 
-app.get(/.*/, (_req, res) => {
-    res.sendFile('index.html', { root: 'frontend/dist' });
-});
 
 const runInstagramOnce = async () => {
   const igClient = await getIgClient(process.env.IGusername, process.env.IGpassword);

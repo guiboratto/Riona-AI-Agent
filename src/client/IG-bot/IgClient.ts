@@ -6,21 +6,23 @@ import UserAgent from "user-agents";
 import { Server } from "proxy-chain";
 import { IGpassword, IGusername } from "../../secret";
 import logger from "../../config/logger";
-import { 
-  cookiesExistInDB, 
-  loadCookiesFromDB, 
+import {
+  cookiesExistInDB,
+  loadCookiesFromDB,
   saveCookiesToDB,
-  getIgDailyState, 
-  incrementIgDailyCount, 
-  getIgCooldown, 
-  setIgCooldown 
+  getIgDailyState,
+  incrementIgDailyCount,
+  getIgCooldown,
+  setIgCooldown,
+  getIgHourlyState,
+  incrementIgHourlyCount
 } from "../../utils";
 import { getIgProfile } from "../../config/igProfile";
 import { setLastRunSummary } from "../../utils/igRunSummary";
 import { getCommentFilterConfig, shouldSkipComment } from "../../utils/commentFilters";
 import { runAgent } from "../../Agent";
 import { getInstagramCommentSchema } from "../../Agent/schema";
-import { buildVoiceSystemPrompt } from "../../config/adrian-style";
+import { buildVoiceSystemPrompt, adrianStyleConfig, VOICE_LEXICON } from "../../config/adrian-style";
 import readline from "readline";
 import fs from "fs/promises";
 import { getShouldExitInteractions } from '../../api/agent';
@@ -34,6 +36,118 @@ puppeteerExtra.use(
 );
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ============================================
+// ANTI-BAN / HUMAN-LIKE BEHAVIOR UTILITIES
+// ============================================
+
+/** Check if we're in a scheduled break (night, lunch, Sunday) */
+function isInScheduledBreak(): boolean {
+  const now = new Date();
+  const kyivTime = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+  const hour = kyivTime.getHours();
+  const day = kyivTime.getDay(); // 0 = Sunday
+  const minute = kyivTime.getMinutes();
+
+  // Night mode: 22:00 - 08:00
+  if (hour >= 22 || hour < 8) return true;
+  // Lunch break: 13:00 - 14:00
+  if (hour === 13) return true;
+  // Weekly rest: Sunday
+  if (day === 0) return true;
+
+  return false;
+}
+
+/** Check hourly limit */
+async function checkHourlyLimit(): Promise<boolean> {
+  const hourlyState = await getIgHourlyState();
+  const limit = adrianStyleConfig.limits.commentsPerHour || 5;
+  return hourlyState.count < limit;
+}
+
+/** Random viewport size for fingerprint variation */
+function getRandomViewport(): { width: number; height: number } {
+  const viewports = [
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+    { width: 1440, height: 900 },
+    { width: 1536, height: 864 },
+    { width: 1600, height: 900 },
+    { width: 1920, height: 1080 },
+  ];
+  return viewports[Math.floor(Math.random() * viewports.length)];
+}
+
+/** Random scroll behavior */
+async function humanLikeScroll(page: puppeteer.Page): Promise<void> {
+  const scrollAmount = Math.floor(Math.random() * 300) + 400; // 400-700px
+  const steps = Math.floor(Math.random() * 3) + 2; // 2-4 steps
+  const stepSize = scrollAmount / steps;
+
+  for (let i = 0; i < steps; i++) {
+    await page.evaluate((step) => {
+      window.scrollBy(0, step);
+    }, stepSize);
+    await delay(Math.floor(Math.random() * 300) + 100); // 100-400ms between steps
+  }
+}
+
+/** Random mouse movement */
+async function humanLikeMouseMove(page: puppeteer.Page): Promise<void> {
+  const x = Math.floor(Math.random() * 1200) + 50;
+  const y = Math.floor(Math.random() * 800) + 50;
+  const steps = Math.floor(Math.random() * 5) + 5;
+  await page.mouse.move(x, y, { steps });
+}
+
+/** Validate comment against voice rules before posting */
+function validateCommentVoice(comment: string): { valid: boolean; reason?: string } {
+  if (!comment || comment.trim().length === 0) {
+    return { valid: false, reason: 'Empty comment' };
+  }
+
+  const words = comment.trim().split(/\s+/).length;
+  if (words < 10 || words > 80) { // Slightly wider than config for safety margin
+    return { valid: false, reason: `Word count ${words} outside 10-80 range` };
+  }
+
+  // Check for forbidden words from config
+  const forbidden = adrianStyleConfig.comments.avoid.concat(VOICE_LEXICON.forbidden || []);
+  const lower = comment.toLowerCase();
+  for (const word of forbidden) {
+    if (lower.includes(word.toLowerCase())) {
+      return { valid: false, reason: `Forbidden word: ${word}` };
+    }
+  }
+
+  // Check for hook (must start with one)
+  const hooks = VOICE_LEXICON.hooks || ['Йой.', 'Но.', 'Ади.', 'Гм.', 'Стоп-стоп.', 'Фух.', 'Е.'];
+  const hasHook = hooks.some((h: string) => comment.trim().startsWith(h));
+  if (!hasHook) {
+    return { valid: false, reason: 'Missing required hook at start' };
+  }
+
+  // Check for closer (must end with one)
+  const closers = VOICE_LEXICON.closers || ['Но та.', 'От так.', 'Файно.', 'Йду далі.', 'Так.', 'Буває.'];
+  const hasCloser = closers.some((c: string) => comment.trim().endsWith(c));
+  if (!hasCloser) {
+    return { valid: false, reason: 'Missing required closer at end' };
+  }
+
+  // Check dialect markers count (max 3)
+  const dialectMarkers = VOICE_LEXICON.hutsul?.markers || [];
+  let markerCount = 0;
+  for (const marker of dialectMarkers) {
+    const regex = new RegExp(`\\b${marker}\\b`, 'i');
+    if (regex.test(comment)) markerCount++;
+  }
+  if (markerCount > 3) {
+    return { valid: false, reason: `Too many dialect markers: ${markerCount}` };
+  }
+
+  return { valid: true };
+}
 
 export class IgClient {
     private browser: puppeteer.Browser | null = null;
@@ -49,13 +163,18 @@ export class IgClient {
     }
 
     async init(): Promise<void> {
-        const width = 1280;
-        const height = 800;
+        // Random viewport for fingerprint variation
+        const viewport = getRandomViewport();
+        const width = viewport.width;
+        const height = viewport.height;
         const screenWidth = 1920;
         const screenHeight = 1080;
         const left = Math.floor((screenWidth - width) / 2);
         const top = Math.floor((screenHeight - height) / 2);
-        
+
+        // Random User-Agent for each session
+        const userAgent = new UserAgent({ deviceCategory: "desktop" });
+
         this.browser = await puppeteerExtra.launch({
             headless: true,
             args: [
@@ -71,9 +190,12 @@ export class IgClient {
             ],
         });
         this.page = await this.browser.newPage();
-        const userAgent = new UserAgent({ deviceCategory: "desktop" });
         await this.page.setUserAgent(userAgent.toString());
         await this.page.setViewport({ width, height });
+
+        // Enable CDP for more control if needed
+        const client = await this.page.target().createCDPSession();
+        await client.send('Network.enable');
 
         // Try cookie-based login first (bypasses 2FA)
         if (await cookiesExistInDB(this.accountKey)) {
@@ -432,6 +554,19 @@ export class IgClient {
 
     async interactWithPosts() {
         if (!this.page) throw new Error("Page not initialized");
+        
+        // Check scheduled breaks (night, lunch, Sunday)
+        if (isInScheduledBreak()) {
+            logger.info("Scheduled break active (night/lunch/Sunday). Skipping interactions.");
+            return;
+        }
+        
+        // Check hourly limit
+        if (!(await checkHourlyLimit())) {
+            logger.warn("Hourly comment limit reached. Skipping interactions.");
+            return;
+        }
+
         const cooldown = await getIgCooldown();
         if (cooldown.until > Date.now()) {
             const minsLeft = Math.ceil((cooldown.until - Date.now()) / 60000);
@@ -469,6 +604,13 @@ export class IgClient {
                 console.log('Exit from interactions requested. Stopping loop.');
                 break;
             }
+            
+            // Re-check hourly limit periodically
+            if (postIndex % 3 === 0 && !(await checkHourlyLimit())) {
+                logger.warn("Hourly limit reached during run. Stopping.");
+                break;
+            }
+
             try {
                 const postSelector = `article:nth-of-type(${postIndex})`;
                 if (!(await page.$(postSelector))) {
@@ -482,9 +624,7 @@ export class IgClient {
                     console.log(`Post ${postIndex} appears sponsored. Skipping.${reason}`);
                     summary.skippedSponsored++;
                     await delay(1000);
-                    await page.evaluate(() => {
-                        window.scrollBy(0, window.innerHeight);
-                    });
+                    await humanLikeScroll(page);
                     postIndex++;
                     continue;
                 }
@@ -529,36 +669,48 @@ Generate ONE comment following the voice rules above. Output only the comment te
                     const schema = getInstagramCommentSchema();
                     const result = await runAgent(schema, prompt);
                     const comment = result?.comment || "Йой. Зайшло, чесно. Но та.";
-                    const filterCfg = getCommentFilterConfig();
-                    if (shouldSkipComment(comment, filterCfg)) {
-                        console.log(`Comment blocked by filters for post ${postIndex}.`);
+                    
+                    // Validate comment against voice rules
+                    const voiceValidation = validateCommentVoice(comment);
+                    if (!voiceValidation.valid) {
+                        console.log(`Comment rejected by voice validation: ${voiceValidation.reason}`);
                     } else {
-                        await commentBox.click();
-                        await commentBox.type(comment);
-                        const postButton = await page.evaluateHandle((sel) => {
-                            const article = document.querySelector(sel);
-                            if (!article) return null;
-                            const buttons = Array.from(
-                                article.querySelectorAll('div[role="button"], button')
-                            );
-                            return buttons.find(
-                                (button) =>
-                                    (button.textContent || "").trim() === "Post" &&
-                                    !button.hasAttribute("disabled")
-                            ) || null;
-                        }, postSelector);
-                        const postButtonElement = postButton && postButton.asElement ? postButton.asElement() : null;
-                        if (postButtonElement) {
-                            console.log(`Posting comment on post ${postIndex}...`);
-                            await (postButtonElement as puppeteer.ElementHandle<Element>).click();
-                            console.log(`Comment posted on post ${postIndex}.`);
-                            if (dailyLimit > 0) {
-                                await incrementIgDailyCount(1);
-                            }
-                            summary.comments++;
-                            await delay(2000);
+                        const filterCfg = getCommentFilterConfig();
+                        if (shouldSkipComment(comment, filterCfg)) {
+                            console.log(`Comment blocked by filters for post ${postIndex}.`);
                         } else {
-                            console.log("Post button not found.");
+                            // Human-like mouse movement before interacting
+                            await humanLikeMouseMove(page);
+                            await commentBox.click();
+                            await commentBox.type(comment, { delay: Math.floor(Math.random() * 100) + 50 }); // Human-like typing
+                            
+                            const postButton = await page.evaluateHandle((sel) => {
+                                const article = document.querySelector(sel);
+                                if (!article) return null;
+                                const buttons = Array.from(
+                                    article.querySelectorAll('div[role="button"], button')
+                                );
+                                return buttons.find(
+                                    (button) =>
+                                        (button.textContent || "").trim() === "Post" &&
+                                        !button.hasAttribute("disabled")
+                                ) || null;
+                            }, postSelector);
+                            const postButtonElement = postButton && postButton.asElement ? postButton.asElement() : null;
+                            if (postButtonElement) {
+                                console.log(`Posting comment on post ${postIndex}...`);
+                                await humanLikeMouseMove(page);
+                                await (postButtonElement as puppeteer.ElementHandle<Element>).click();
+                                console.log(`Comment posted on post ${postIndex}.`);
+                                if (dailyLimit > 0) {
+                                    await incrementIgDailyCount(1);
+                                }
+                                await incrementIgHourlyCount(1);
+                                summary.comments++;
+                                await delay(2000);
+                            } else {
+                                console.log("Post button not found.");
+                            }
                         }
                     }
                 } else {
@@ -577,15 +729,19 @@ Generate ONE comment following the voice rules above. Output only the comment te
                     profile.minDelayMs;
                 console.log(`Waiting ${waitTime / 1000} seconds before moving to the next post...`);
                 await delay(waitTime);
-                await delay(1000);
-                await page.evaluate(() => {
-                    window.scrollBy(0, window.innerHeight);
-                });
+                // Human-like scroll instead of fixed scroll
+                await humanLikeScroll(page);
+                // Occasional random mouse movement
+                if (Math.random() < 0.3) {
+                    await humanLikeMouseMove(page);
+                }
                 postIndex++;
             } catch (error) {
                 console.error(`Error interacting with post ${postIndex}:`, error);
                 summary.errors++;
-                break;
+                // Continue to next post instead of breaking
+                await humanLikeScroll(page);
+                postIndex++;
             }
         }
         const finishedAt = new Date();
@@ -596,73 +752,10 @@ Generate ONE comment following the voice rules above. Output only the comment te
     }
 
     async scrapeFollowers(targetAccount: string, maxFollowers: number) {
-        if (!this.page) throw new Error("Page not initialized");
-        const page = this.page;
-        try {
-            await page.goto(`https://www.instagram.com/${targetAccount}/followers/`, {
-                waitUntil: "networkidle2",
-            });
-            console.log(`Navigated to ${targetAccount}'s followers page`);
-
-            try {
-                await page.waitForSelector('div a[role="link"] span[title]');
-            } catch {
-                await page.waitForSelector('div[role="dialog"]');
-            }
-            console.log("Followers modal loaded");
-
-            const followers: string[] = [];
-            let previousHeight = 0;
-            let currentHeight = 0;
-            maxFollowers = maxFollowers + 4;
-            console.log(maxFollowers);
-            while (followers.length < maxFollowers) {
-                const newFollowers = await page.evaluate(() => {
-                    const followerElements =
-                        document.querySelectorAll('div a[role="link"]');
-                    return Array.from(followerElements)
-                        .map((element) => element.getAttribute("href"))
-                        .filter(
-                            (href): href is string => href !== null && href.startsWith("/")
-                        )
-                        .map((href) => href.substring(1));
-                });
-
-                for (const follower of newFollowers) {
-                    if (!followers.includes(follower) && followers.length < maxFollowers) {
-                        followers.push(follower);
-                        console.log(`Found follower: ${follower}`);
-                    }
-                }
-
-                await page.evaluate(() => {
-                    const dialog = document.querySelector('div[role="dialog"]');
-                    if (dialog) {
-                        dialog.scrollTop = dialog.scrollHeight;
-                    }
-                });
-
-                await delay(1000);
-
-                currentHeight = await page.evaluate(() => {
-                    const dialog = document.querySelector('div[role="dialog"]');
-                    return dialog ? dialog.scrollHeight : 0;
-                });
-
-                if (currentHeight === previousHeight) {
-                    console.log("Reached the end of followers list");
-                    break;
-                }
-
-                previousHeight = currentHeight;
-            }
-
-            console.log(`Successfully scraped ${followers.length - 4} followers`);
-            return followers.slice(4, maxFollowers);
-        } catch (error) {
-            console.error(`Error scraping followers for ${targetAccount}:`, error);
-            throw error;
-        }
+        // DISABLED: Follower scraping is a major ban risk on Instagram.
+        // This functionality has been intentionally disabled for account safety.
+        logger.error("scrapeFollowers() is DISABLED - follower scraping triggers Instagram bans. Use comment-only mode only.");
+        throw new Error("Follower scraping disabled for anti-ban safety. This method intentionally removed.");
     }
 
     public async close() {
@@ -674,10 +767,11 @@ Generate ONE comment following the voice rules above. Output only the comment te
     }
 }
 
-export async function scrapeFollowersHandler(targetAccount: string, maxFollowers: number) {
-    const client = new IgClient();
-    await client.init();
-    const followers = await client.scrapeFollowers(targetAccount, maxFollowers);
-    await client.close();
-    return followers;
-}
+// DISABLED: Follower scraping handler - major ban risk
+// export async function scrapeFollowersHandler(targetAccount: string, maxFollowers: number) {
+//     const client = new IgClient();
+//     await client.init();
+//     const followers = await client.scrapeFollowers(targetAccount, maxFollowers);
+//     await client.close();
+//     return followers;
+// }

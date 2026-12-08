@@ -315,3 +315,40 @@ export {
   deleteCookiesFromDB,
   getCookieStatus,
 } from './cookieDb';
+
+// ---------------------- IG hourly limits ----------------------
+export const getIgHourlyState = async (): Promise<{ hour: string; count: number }> => {
+  const dataPath = path.join(__dirname, "../data/igHourlyData.json");
+  const now = new Date();
+  const currentHour = now.toISOString().slice(0, 13); // YYYY-MM-DDTHH
+  try {
+    await fs.access(dataPath);
+    const data = await fs.readFile(dataPath, "utf-8");
+    const json = JSON.parse(data);
+    if (json.hour !== currentHour) {
+      return { hour: currentHour, count: 0 };
+    }
+    return { hour: currentHour, count: Number(json.count) || 0 };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      logger.error("Error reading igHourlyData:", error);
+    }
+    return { hour: currentHour, count: 0 };
+  }
+};
+
+export const incrementIgHourlyCount = async (by = 1): Promise<void> => {
+  const dataPath = path.join(__dirname, "../data/igHourlyData.json");
+  const dataDir = path.dirname(dataPath);
+  const now = new Date();
+  const currentHour = now.toISOString().slice(0, 13);
+  const current = await getIgHourlyState();
+  const next = current.hour === currentHour ? current.count + by : by;
+  const payload = { hour: currentHour, count: next };
+  try {
+    await fs.mkdir(dataDir, { recursive: true });
+    await fs.writeFile(dataPath, JSON.stringify(payload, null, 2));
+  } catch (error) {
+    logger.error("Error writing igHourlyData:", error);
+  }
+};

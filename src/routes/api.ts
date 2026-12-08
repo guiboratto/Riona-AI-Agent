@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
-import { getIgClient, closeIgClient, scrapeFollowersHandler, getIgClientStatus, getIgClientsSnapshot } from '../client/Instagram';
+import { getIgClient, closeIgClient, getIgClientStatus, getIgClientsSnapshot } from '../client/Instagram';
+// scrapeFollowersHandler disabled - major ban risk
 import { getPosterClient } from '../client/InstagramPoster';
 import logger from '../config/logger';
 import mongoose from 'mongoose';
@@ -430,80 +431,80 @@ router.post('/schedule-post', async (req: Request, res: Response) => {
   }
 });
 
-// Scrape followers endpoint
-router.post('/scrape-followers', async (req: Request, res: Response) => {
-  const { targetAccount, maxFollowers } = req.body;
-  try {
-    const result = await scrapeFollowersHandler(targetAccount, maxFollowers);
-    await logAction({
-      platform: 'instagram',
-      action: 'scrape-followers',
-      status: 'success',
-      account: (req as any).user.account || 'default',
-      username: (req as any).user.username,
-      details: { targetAccount, maxFollowers: Number(maxFollowers) || undefined },
-    });
-    if (Array.isArray(result)) {
-      if (req.query.download === '1') {
-        const filename = `${targetAccount}_followers.txt`;
-        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        res.setHeader('Content-Type', 'text/plain');
-        res.send(result.join('\n'));
-      } else {
-        res.json({ success: true, followers: result });
-      }
-    } else {
-      res.json({ success: true, result });
-    }
-  } catch (error) {
-    await logAction({
-      platform: 'instagram',
-      action: 'scrape-followers',
-      status: 'error',
-      account: (req as any).user.account || 'default',
-      username: (req as any).user.username,
-      error: getErrorMessage(error),
-    });
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
+// Scrape followers endpoint - DISABLED (major ban risk)
+// router.post('/scrape-followers', async (req: Request, res: Response) => {
+//   const { targetAccount, maxFollowers } = req.body;
+//   try {
+//     const result = await scrapeFollowersHandler(targetAccount, maxFollowers);
+//     await logAction({
+//       platform: 'instagram',
+//       action: 'scrape-followers',
+//       status: 'success',
+//       account: (req as any).user.account || 'default',
+//       username: (req as any).user.username,
+//       details: { targetAccount, maxFollowers: Number(maxFollowers) || undefined },
+//     });
+//     if (Array.isArray(result)) {
+//       if (req.query.download === '1') {
+//         const filename = `${targetAccount}_followers.txt`;
+//         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+//         res.setHeader('Content-Type', 'text/plain');
+//         res.send(result.join('\n'));
+//       } else {
+//         res.json({ success: true, followers: result });
+//       }
+//     } else {
+//       res.json({ success: true, result });
+//     }
+//   } catch (error) {
+//     await logAction({
+//       platform: 'instagram',
+//       action: 'scrape-followers',
+//       status: 'error',
+//       account: (req as any).user.account || 'default',
+//       username: (req as any).user.username,
+//       error: getErrorMessage(error),
+//     });
+//     res.status(500).json({ success: false, error: (error as Error).message });
+//   }
+// });
 
-// GET handler for scrape-followers to support file download
-router.get('/scrape-followers', async (req: Request, res: Response) => {
-  const { targetAccount, maxFollowers } = req.query;
-  try {
-    const result = await scrapeFollowersHandler(
-      String(targetAccount),
-      Number(maxFollowers)
-    );
-    await logAction({
-      platform: 'instagram',
-      action: 'scrape-followers-download',
-      status: 'success',
-      account: (req as any).user.account || 'default',
-      username: (req as any).user.username,
-      details: { targetAccount: String(targetAccount), maxFollowers: Number(maxFollowers) || undefined },
-    });
-    if (Array.isArray(result)) {
-      const filename = `${targetAccount}_followers.txt`;
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      res.setHeader('Content-Type', 'text/plain');
-      res.send(result.join('\n'));
-    } else {
-      res.status(400).send('No followers found.');
-    }
-  } catch (error) {
-    await logAction({
-      platform: 'instagram',
-      action: 'scrape-followers-download',
-      status: 'error',
-      account: (req as any).user.account || 'default',
-      username: (req as any).user.username,
-      error: getErrorMessage(error),
-    });
-    res.status(500).send('Error scraping followers.');
-  }
-});
+// GET handler for scrape-followers - DISABLED
+// router.get('/scrape-followers', async (req: Request, res: Response) => {
+//   const { targetAccount, maxFollowers } = req.query;
+//   try {
+//     const result = await scrapeFollowersHandler(
+//       String(targetAccount),
+//       Number(maxFollowers)
+//     );
+//     await logAction({
+//       platform: 'instagram',
+//       action: 'scrape-followers-download',
+//       status: 'success',
+//       account: (req as any).user.account || 'default',
+//       username: (req as any).user.username,
+//       details: { targetAccount: String(targetAccount), maxFollowers: Number(maxFollowers) || undefined },
+//     });
+//     if (Array.isArray(result)) {
+//       const filename = `${targetAccount}_followers.txt`;
+//       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+//       res.setHeader('Content-Type', 'text/plain');
+//       res.send(result.join('\n'));
+//     } else {
+//       res.status(400).send('No followers found.');
+//     }
+//   } catch (error) {
+//     await logAction({
+//       platform: 'instagram',
+//       action: 'scrape-followers-download',
+//       status: 'error',
+//       account: (req as any).user.account || 'default',
+//       username: (req as any).user.username,
+//       error: getErrorMessage(error),
+//     });
+//     res.status(500).send('Error scraping followers.');
+//   }
+// });
 
 router.get('/actions', async (req: Request, res: Response) => {
   try {

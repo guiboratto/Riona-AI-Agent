@@ -63,5 +63,7 @@ export const closeIgClient = async (accountKey: string = 'default') => {
     }
 };
 
-export { scrapeFollowersHandler } from './IG-bot/IgClient';
+// scrapeFollowersHandler disabled - major ban risk
+// export { scrapeFollowersHandler } from './IG-bot/IgClient';
+
 export { cookiesExistInDB, getCookieStatus } from '../utils/cookieDb'; 
