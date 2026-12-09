@@ -53,6 +53,8 @@ RUN mkdir -p /opt/render/.cache/puppeteer \
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
 ENV PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+# Disable crashpad handler
+ENV CHROME_CRASHPAD_PIPE_NAME=
 
 # Copy source code
 COPY src ./src
@@ -61,9 +63,10 @@ COPY .editorconfig eslint.config.js .prettierrc.cjs .prettierignore ./
 # Build TypeScript
 RUN npm run build
 
-# Create non-root user for security
-RUN groupadd -r appgroup && useradd -r -g appgroup appuser \
-    && chown -R appuser:appgroup /app
+# Create non-root user for security with proper home directory
+RUN groupadd -r appgroup && useradd -r -g appgroup -m -d /home/appuser appuser \
+    && chown -R appuser:appgroup /app /home/appuser
+ENV HOME=/home/appuser
 USER appuser
 
 # Expose port
