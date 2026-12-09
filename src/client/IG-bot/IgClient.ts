@@ -572,7 +572,11 @@ export class IgClient {
     }
 
     async interactWithPosts() {
-        if (!this.page) throw new Error("Page not initialized");
+        // Self-heal: initialize browser if not already done (e.g., after crash, close, or map reuse)
+        if (!this.page) {
+            logger.warn("Page not initialized, calling init()...");
+            await this.init();
+        }
         
         // Check scheduled breaks (night, lunch, Sunday)
         if (isInScheduledBreak()) {
