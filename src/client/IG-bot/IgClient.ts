@@ -177,6 +177,7 @@ export class IgClient {
 
         this.browser = await puppeteerExtra.launch({
             headless: true,
+            timeout: 60000,
             args: [
                 `--window-size=${width},${height}`,
                 `--window-position=${left},${top}`,
@@ -195,14 +196,16 @@ export class IgClient {
                 '--disable-background-timer-throttling',
                 '--disable-backgrounding-occluded-windows',
                 '--disable-renderer-backgrounding',
-                '--disable-features=TranslateUI,BlinkGenPropertyTrees,Crashpad',
+                '--disable-features=TranslateUI,BlinkGenPropertyTrees,Crashpad,Breakpad',
                 '--disable-ipc-flooding-protection',
                 '--no-crash-upload',
                 '--crashpad-handler=/dev/null',
+                '--user-data-dir=/home/appuser/.config/google-chrome',
             ],
             env: {
                 ...process.env,
                 CHROME_CRASHPAD_PIPE_NAME: '',
+                CHROME_CRASHPAD_DATABASE: '',
             },
         });
         this.page = await this.browser.newPage();

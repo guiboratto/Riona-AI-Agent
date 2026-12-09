@@ -63,8 +63,9 @@ COPY .editorconfig eslint.config.js .prettierrc.cjs .prettierignore ./
 # Build TypeScript
 RUN npm run build
 
-# Create non-root user for security with proper home directory
+# Create non-root user for security with proper home directory and Chrome user data dir
 RUN groupadd -r appgroup && useradd -r -g appgroup -m -d /home/appuser appuser \
+    && mkdir -p /home/appuser/.config/google-chrome \
     && chown -R appuser:appgroup /app /home/appuser
 ENV HOME=/home/appuser
 USER appuser
