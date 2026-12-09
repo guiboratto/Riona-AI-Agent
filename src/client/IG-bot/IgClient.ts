@@ -175,9 +175,13 @@ export class IgClient {
         // Random User-Agent for each session
         const userAgent = new UserAgent({ deviceCategory: "desktop" });
 
+        // Use Puppeteer's bundled Chrome (from cache) instead of system Chrome
+        const executablePath = puppeteer.executablePath();
+
         this.browser = await puppeteerExtra.launch({
             headless: true,
             timeout: 60000,
+            executablePath,
             userDataDir: '/home/appuser/.config/google-chrome',
             args: [
                 `--window-size=${width},${height}`,
