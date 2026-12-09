@@ -189,13 +189,15 @@ export class IgClient {
                 '--disable-gpu',
                 '--disable-crash-reporter',
                 '--disable-breakpad',
+                '--disable-crashpad',
                 '--disable-extensions',
                 '--disable-background-networking',
                 '--disable-background-timer-throttling',
                 '--disable-backgrounding-occluded-windows',
                 '--disable-renderer-backgrounding',
-                '--disable-features=TranslateUI,BlinkGenPropertyTrees',
+                '--disable-features=TranslateUI,BlinkGenPropertyTrees,Crashpad',
                 '--disable-ipc-flooding-protection',
+                '--no-crash-upload',
             ],
         });
         this.page = await this.browser.newPage();
