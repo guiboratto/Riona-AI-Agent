@@ -1,9 +1,9 @@
-# Render Free tier — Docker deployment with Chrome pre-installed via Puppeteer
-# This avoids build/runtime container separation issues
+# Render Free tier — Docker deployment with system Chrome + Puppeteer cache
+# System Chrome (google-chrome-stable) has better container compatibility than Puppeteer-downloaded Chrome
 
 FROM node:22-slim
 
-# Install Chrome dependencies
+# Install Chrome dependencies + system Chrome
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
@@ -27,6 +27,10 @@ RUN apt-get update && apt-get install -y \
     libxkbcommon0 \
     libxrandr2 \
     xdg-utils \
+    && wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
+    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list \
+    && apt-get update \
+    && apt-get install -y google-chrome-stable \
     && rm -rf /var/lib/apt/lists/*
 
 # Create app directory
@@ -39,13 +43,15 @@ COPY tsconfig.json ./
 # Install dependencies (includes puppeteer)
 RUN npm ci --legacy-peer-deps --include=dev
 
-# Install Chrome via Puppeteer to cache directory (matches PUPPETEER_CACHE_DIR)
+# Install Chrome via Puppeteer to cache directory (for version matching fallback)
 ENV PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false
 RUN mkdir -p /opt/render/.cache/puppeteer \
     && npx puppeteer browsers install chrome --path=/opt/render/.cache/puppeteer
 
-# Puppeteer config — auto-discover Chrome in cache dir
+# Puppeteer config — use system Chrome, fallback to cache dir
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
+ENV PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 # Copy source code
