@@ -162,6 +162,24 @@ export class IgClient {
         this.accountKey = accountKey || 'default';
     }
 
+    private findPuppeteerChrome(cacheDir: string): string {
+        const fs = require('fs');
+        const path = require('path');
+        const chromeDir = path.join(cacheDir, 'chrome');
+        if (!fs.existsSync(chromeDir)) {
+            throw new Error(`Puppeteer Chrome cache directory not found: ${chromeDir}`);
+        }
+        const versions = fs.readdirSync(chromeDir).sort().reverse(); // newest first
+        for (const version of versions) {
+            const chromePath = path.join(chromeDir, version, 'chrome-linux', 'chrome');
+            if (fs.existsSync(chromePath)) {
+                logger.info(`Found Puppeteer Chrome at: ${chromePath}`);
+                return chromePath;
+            }
+        }
+        throw new Error(`No Puppeteer Chrome executable found in cache: ${chromeDir}`);
+    }
+
     async init(): Promise<void> {
         // Random viewport for fingerprint variation
         const viewport = getRandomViewport();
@@ -175,8 +193,9 @@ export class IgClient {
         // Random User-Agent for each session
         const userAgent = new UserAgent({ deviceCategory: "desktop" });
 
-        // Use Puppeteer's bundled Chrome (from cache) instead of system Chrome
-        const executablePath = puppeteer.executablePath();
+        // Explicitly find Puppeteer Chrome in cache dir (avoid system Chrome fallback)
+        const cacheDir = process.env.PUPPETEER_CACHE_DIR || '/opt/render/.cache/puppeteer';
+        const executablePath = this.findPuppeteerChrome(cacheDir);
 
         this.browser = await puppeteerExtra.launch({
             headless: true,
