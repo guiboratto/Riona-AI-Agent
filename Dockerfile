@@ -50,7 +50,7 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 # Copy source code
 COPY src ./src
-COPY .editorconfig .eslintrc.cjs .prettierrc.cjs .eslintignore .prettierignore ./
+COPY .editorconfig eslint.config.js .prettierrc.cjs .prettierignore ./
 
 # Build TypeScript
 RUN npm run build
