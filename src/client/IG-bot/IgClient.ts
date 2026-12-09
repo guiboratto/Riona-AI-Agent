@@ -198,7 +198,12 @@ export class IgClient {
                 '--disable-features=TranslateUI,BlinkGenPropertyTrees,Crashpad',
                 '--disable-ipc-flooding-protection',
                 '--no-crash-upload',
+                '--crashpad-handler=/dev/null',
             ],
+            env: {
+                ...process.env,
+                CHROME_CRASHPAD_PIPE_NAME: '',
+            },
         });
         this.page = await this.browser.newPage();
         await this.page.setUserAgent(userAgent.toString());
