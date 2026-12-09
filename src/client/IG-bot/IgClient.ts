@@ -178,6 +178,7 @@ export class IgClient {
         this.browser = await puppeteerExtra.launch({
             headless: true,
             timeout: 60000,
+            userDataDir: '/home/appuser/.config/google-chrome',
             args: [
                 `--window-size=${width},${height}`,
                 `--window-position=${left},${top}`,
@@ -200,7 +201,6 @@ export class IgClient {
                 '--disable-ipc-flooding-protection',
                 '--no-crash-upload',
                 '--crashpad-handler=/dev/null',
-                '--user-data-dir=/home/appuser/.config/google-chrome',
             ],
             env: {
                 ...process.env,
