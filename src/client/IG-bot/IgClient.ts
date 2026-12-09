@@ -577,13 +577,15 @@ export class IgClient {
             logger.warn("Page not initialized, calling init()...");
             await this.init();
         }
-        
+        // TypeScript narrowing: after init(), this.page is guaranteed non-null
+        const page = this.page!;
+
         // Check scheduled breaks (night, lunch, Sunday)
         if (isInScheduledBreak()) {
             logger.info("Scheduled break active (night/lunch/Sunday). Skipping interactions.");
             return;
         }
-        
+
         // Check hourly limit
         if (!(await checkHourlyLimit())) {
             logger.warn("Hourly comment limit reached. Skipping interactions.");
@@ -621,7 +623,6 @@ export class IgClient {
         };
         let postIndex = 1;
         const maxPosts = profile.maxPostsPerRun;
-        const page = this.page;
         while (postIndex <= maxPosts) {
             if (typeof getShouldExitInteractions === 'function' && getShouldExitInteractions()) {
                 console.log('Exit from interactions requested. Stopping loop.');
