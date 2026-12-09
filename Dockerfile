@@ -1,9 +1,9 @@
-# Render Free tier — Docker deployment with system Chrome + Puppeteer cache
-# System Chrome (google-chrome-stable) has better container compatibility than Puppeteer-downloaded Chrome
+# Render Free tier — Docker deployment with Puppeteer-downloaded Chrome
+# Puppeteer Chrome is built for container environments (no crashpad/reporter)
 
 FROM node:22-slim
 
-# Install Chrome dependencies + system Chrome
+# Install Chrome dependencies (without system Chrome)
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y \
     libdbus-1-3 \
     libdrm2 \
     libgbm1 \
-    libgtk-3-0 \
+    libgtk-3.0 \
     libnspr4 \
     libnss3 \
     libx11-xcb1 \
@@ -27,10 +27,6 @@ RUN apt-get update && apt-get install -y \
     libxkbcommon0 \
     libxrandr2 \
     xdg-utils \
-    && wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
-    && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list \
-    && apt-get update \
-    && apt-get install -y google-chrome-stable \
     && rm -rf /var/lib/apt/lists/*
 
 # Create app directory
@@ -43,16 +39,15 @@ COPY tsconfig.json ./
 # Install dependencies (includes puppeteer)
 RUN npm ci --legacy-peer-deps --include=dev
 
-# Install Chrome via Puppeteer to cache directory (for version matching fallback)
+# Install Chrome via Puppeteer to cache directory
 ENV PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false
 RUN mkdir -p /opt/render/.cache/puppeteer \
     && npx puppeteer browsers install chrome --path=/opt/render/.cache/puppeteer
 
-# Puppeteer config — use system Chrome, fallback to cache dir
-ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
+# Puppeteer config — use Puppeteer-downloaded Chrome from cache
 ENV PUPPETEER_CACHE_DIR=/opt/render/.cache/puppeteer
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false
 # Disable crashpad handler
 ENV CHROME_CRASHPAD_PIPE_NAME=
 
