@@ -22,6 +22,12 @@ setupErrorHandlers();
 // Initialize environment variables
 dotenv.config();
 
+// EARLY STARTUP DEBUG LOG
+console.log(`[APP STARTUP] IG_AGENT_ENABLED raw: "${process.env.IG_AGENT_ENABLED}"`);
+console.log(`[APP STARTUP] NODE_ENV: "${process.env.NODE_ENV}"`);
+console.log(`[APP STARTUP] PUPPETEER_EXECUTABLE_PATH: "${process.env.PUPPETEER_EXECUTABLE_PATH}"`);
+console.log(`[APP STARTUP] PUPPETEER_CACHE_DIR: "${process.env.PUPPETEER_CACHE_DIR}"`);
+
 // Initialize Express app
 const app: Application = express();
 
