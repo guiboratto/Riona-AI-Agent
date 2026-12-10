@@ -171,10 +171,13 @@ export class IgClient {
         }
         const versions = fs.readdirSync(chromeDir).sort().reverse(); // newest first
         for (const version of versions) {
-            const chromePath = path.join(chromeDir, version, 'chrome-linux', 'chrome');
-            if (fs.existsSync(chromePath)) {
-                logger.info(`Found Puppeteer Chrome at: ${chromePath}`);
-                return chromePath;
+            // Check both chrome-linux (32-bit) and chrome-linux64 (64-bit) directories
+            for (const subDir of ['chrome-linux64', 'chrome-linux']) {
+                const chromePath = path.join(chromeDir, version, subDir, 'chrome');
+                if (fs.existsSync(chromePath)) {
+                    logger.info(`Found Puppeteer Chrome at: ${chromePath}`);
+                    return chromePath;
+                }
             }
         }
         throw new Error(`No Puppeteer Chrome executable found in cache: ${chromeDir}`);
