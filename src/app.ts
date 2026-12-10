@@ -399,7 +399,11 @@ const runAgents = async () => {
   }
 };
 
-if (getBoolEnv("IG_AGENT_ENABLED", false)) {
+const igAgentEnabled = getBoolEnv("IG_AGENT_ENABLED", false);
+logger.info(`IG_AGENT_ENABLED check: ${igAgentEnabled} (raw: ${process.env.IG_AGENT_ENABLED})`);
+
+if (igAgentEnabled) {
+  logger.info("Starting Instagram agent loop...");
   runAgents().catch((error) => {
     setup_HandleError(error, "Error running agents:");
   });
