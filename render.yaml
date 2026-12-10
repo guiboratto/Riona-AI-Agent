@@ -22,7 +22,7 @@ services:
       - key: IG_RUN_PROFILE
         value: "safe"
       - key: IG_DAILY_MAX_ACTIONS
-        value: "0"
+        value: "50"
       - key: LOGGER
         value: "winston"
       - key: NODE_ENV
