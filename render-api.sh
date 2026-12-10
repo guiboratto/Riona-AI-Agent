@@ -3,8 +3,8 @@
 # Usage: ./render-api.sh deploy | logs | status | env
 
 # === SET THESE ONCE (or export RENDER_API_KEY / RENDER_SERVICE_ID in shell) ===
-RENDER_API_KEY="${RENDER_API_KEY:-YOUR_API_KEY_HERE}"
-RENDER_SERVICE_ID="${RENDER_SERVICE_ID:-YOUR_SERVICE_ID_HERE}"
+RENDER_API_KEY="${RENDER_API_KEY:-rnd_RXozGceaObKcXxauoLGMUnRzieTo}"
+RENDER_SERVICE_ID="${RENDER_SERVICE_ID:-srv-dcb1ogavcj2c73bnacig}"
 
 API_BASE="https://api.render.com/v1/services/$RENDER_SERVICE_ID"
 

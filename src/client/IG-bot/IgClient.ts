@@ -169,11 +169,20 @@ export class IgClient {
         if (!fs.existsSync(chromeDir)) {
             throw new Error(`Puppeteer Chrome cache directory not found: ${chromeDir}`);
         }
-        const versions = fs.readdirSync(chromeDir).sort().reverse(); // newest first
+        
+        // DEBUG: Log what's in the cache directory
+        const contents = fs.readdirSync(chromeDir);
+        logger.info(`Puppeteer cache directory contents: ${chromeDir}`, { contents });
+        
+        const versions = contents.sort().reverse(); // newest first
         for (const version of versions) {
+            const versionPath = path.join(chromeDir, version);
+            const versionContents = fs.existsSync(versionPath) ? fs.readdirSync(versionPath) : [];
+            logger.info(`Checking version dir: ${version}`, { contents: versionContents });
+            
             // Check both chrome-linux (32-bit) and chrome-linux64 (64-bit) directories
             for (const subDir of ['chrome-linux64', 'chrome-linux']) {
-                const chromePath = path.join(chromeDir, version, subDir, 'chrome');
+                const chromePath = path.join(versionPath, subDir, 'chrome');
                 if (fs.existsSync(chromePath)) {
                     logger.info(`Found Puppeteer Chrome at: ${chromePath}`);
                     return chromePath;
